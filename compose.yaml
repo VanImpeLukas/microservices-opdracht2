@@ -1,0 +1,108 @@
+name: it-support-opdracht2
+
+services:
+  db:
+    image: mariadb:11.8.10
+    environment:
+      MARIADB_ROOT_PASSWORD_FILE: /run/secrets/db_root
+    secrets:
+      - db_root
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+  bookstack-db-init:
+    image: mariadb:11.8.10
+    entrypoint: ["/bin/sh", "/opt/init-bookstack-db.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./scripts/init-bookstack-db.sh:/opt/init-bookstack-db.sh:ro
+    secrets:
+      - db_root
+      - bookstack_db
+  bookstack:
+    image: lscr.io/linuxserver/bookstack:26.12.20261215
+    depends_on:
+      bookstack-db-init:
+        condition: service_completed_successfully
+    environment:
+      APP_URL: http://localhost:6875
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_DATABASE: bookstack
+      DB_USERNAME: bookstack
+      FILE__DB_PASSWORD: /run/secrets/bookstack_db
+      FILE__APP_KEY: /run/secrets/bookstack_app_key
+    secrets:
+      - bookstack_db
+      - bookstack_app_key
+    volumes:
+      - bookstack_config:/config
+    ports:
+      - "127.0.0.1:6875:80"
+  osticket-db-init:
+    image: mariadb:11.8.10
+    entrypoint: ["/bin/sh", "/opt/init-osticket-db.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./scripts/init-osticket-db.sh:/opt/init-osticket-db.sh:ro
+    secrets:
+      - db_root
+      - osticket_db
+  osticket:
+    image: ghcr.io/rinkp/osticket-dockerized:v1.18.4-dockerized1
+    entrypoint: ["/bin/sh", "/opt/start-osticket.sh"]
+    depends_on:
+      osticket-db-init:
+        condition: service_completed_successfully
+    environment:
+      OST_DBHOST: db:3306
+      OST_DBNAME: osticket
+      OST_DBUSER: osticket
+      OST_ADMIN_EMAIL: helpdesk-admin@example.com
+      OST_HELPDESK_URL: http://localhost:8081
+      OST_HELPDESK_ONLINE: "true"
+    volumes:
+      - ./scripts/start-osticket.sh:/opt/start-osticket.sh:ro
+      - osticket_attachments:/var/www/attachments
+    secrets:
+      - osticket_db
+      - osticket_admin
+      - osticket_salt
+    ports:
+      - "127.0.0.1:8081:80"
+  gatus:
+    image: ghcr.io/twin/gatus:v5.38.0
+    env_file:
+      - ./.secrets/gatus.env
+    ports:
+      - "127.0.0.1:8082:8080"
+    volumes:
+      - ./gatus/config.yaml:/config/config.yaml:ro
+
+
+volumes:
+  db_data:
+  bookstack_config:
+  osticket_attachments:
+
+secrets:
+  db_root:
+    file: ./.secrets/db_root
+  bookstack_db:
+    file: ./.secrets/bookstack_db
+  bookstack_app_key:
+    file: ./.secrets/bookstack_app_key
+  osticket_db:
+    file: ./.secrets/osticket_db
+  osticket_admin:
+    file: ./.secrets/osticket_admin
+  osticket_salt:
+    file: ./.secrets/osticket_salt

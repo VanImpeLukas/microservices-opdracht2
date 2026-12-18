@@ -1,0 +1,23 @@
+alerting:
+  discord:
+    webhook-url: "${DISCORD_WEBHOOK_URL}"
+
+endpoints:
+  - name: BookStack
+    url: "http://bookstack/"
+    interval: 30s
+    client:
+      ignore-redirect: true
+    conditions:
+      - "[STATUS] == 302"
+
+  - name: osTicket
+    url: "http://osticket/"
+    interval: 30s
+    conditions:
+      - "[STATUS] == 200"
+    alerts:
+      - type: discord
+        failure-threshold: 1
+        success-threshold: 1
+        send-on-resolved: true
